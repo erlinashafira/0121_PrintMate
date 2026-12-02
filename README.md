@@ -23,4 +23,10 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 - Inisialisasi project Android Studio
 - Penambahan dependensi dan izin akses
 - Pembuatan SessionManager untuk penyimpanan token sesi
-- Pembuatan kerangka navigasi awal dengan Navigation Compose 
+- Pembuatan kerangka navigasi awal dengan Navigation Compose
+
+#### Minggu 3 (2 Desember 2026)
+- Menambahkan izin internet dan konfigurasi
+- Melengkapi SessionManager untuk pengelolaan sesi access token dann refresh token
+- Membuat model request/response JSON dan interfacee
+- Mengimplementasikan AuthInterceptor, TokenAuthenticator, dan RetrofitClient
