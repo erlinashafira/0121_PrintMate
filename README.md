@@ -6,8 +6,8 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 
 ## Status Fitur
 
-- Autentikasi: sedang dikerjakan
-- Kategori: Belum
+- Autentikasi: Selesai
+- Kategori: Selesai (untukk Model, API Service, Repository, ViewModel, dan Screen)
 - Bahan Baku: Belum
 - Produk: Belum
 - Pelanggan: Belum
@@ -30,3 +30,7 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 - Melengkapi SessionManager untuk pengelolaan sesi access token dann refresh token
 - Membuat model request/response JSON dan interfacee
 - Mengimplementasikan AuthInterceptor, TokenAuthenticator, dan RetrofitClient
+
+#### Minggu 4 (12 Desember 2026)
+- Menambahkan dependensi Material Icons Extended
+- Mengimplementasikan modul Kategori pada Android Model, ApiService, KategoriRepository, KategoriViewModel, serta halaman daftar dan form KategoriScreen
