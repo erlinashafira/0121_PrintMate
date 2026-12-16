@@ -174,16 +174,31 @@ fun KategoriListScreen(
 @Composable
 fun KategoriFormScreen(
     viewModel: KategoriViewModel,
-    initialKategori: Kategori?,
+    kategoriId: Int,
     onNavigateBack: () -> Unit
 ) {
-    var nama by remember { mutableStateOf(initialKategori?.nama ?: "") }
-    var deskripsi by remember { mutableStateOf(initialKategori?.deskripsi ?: "") }
     val state = viewModel.uiState
-    val isEdit = initialKategori != null
+    val isEdit = kategoriId > 0
+    var nama by remember { mutableStateOf("") }
+    var deskripsi by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        viewModel.clearMessages()
+    LaunchedEffect(kategoriId) {
+        if (isEdit) {
+            viewModel.loadKategoriById(kategoriId)
+        } else {
+            viewModel.clearFormState()
+            nama = ""
+            deskripsi = ""
+        }
+    }
+
+    LaunchedEffect(state.selectedKategori) {
+        if (isEdit) {
+            state.selectedKategori?.let { item ->
+                nama = item.nama
+                deskripsi = item.deskripsi ?: ""
+            }
+        }
     }
 
     Scaffold(
@@ -209,21 +224,41 @@ fun KategoriFormScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             state.errorMessage?.let { error ->
-                Text(text = error, color = MaterialTheme.colorScheme.error)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = nama,
-                onValueChange = { nama = it },
+                onValueChange = { if (it.length <= 100) nama = it },
                 label = { Text("Nama Kategori *") },
+                placeholder = { Text("Contoh: Stiker, Pin, Gantungan Kunci") },
+                isError = state.namaError != null,
+                supportingText = {
+                    Text(state.namaError ?: "${nama.length}/100 karakter")
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
 
             OutlinedTextField(
                 value = deskripsi,
-                onValueChange = { deskripsi = it },
+                onValueChange = { if (it.length <= 500) deskripsi = it },
                 label = { Text("Deskripsi (Opsional)") },
+                isError = state.deskripsiError != null,
+                supportingText = {
+                    Text(state.deskripsiError ?: "${deskripsi.length}/500 karakter")
+                },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3
             )
@@ -231,7 +266,7 @@ fun KategoriFormScreen(
             Button(
                 onClick = {
                     viewModel.saveKategori(
-                        idKategori = initialKategori?.idKategori,
+                        idKategori = if (isEdit) kategoriId else null,
                         nama = nama,
                         deskripsi = deskripsi,
                         onSuccess = onNavigateBack
