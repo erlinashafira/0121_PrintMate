@@ -1,5 +1,6 @@
 package com.example.printmate.data.remote
 
+import com.example.printmate.data.model.BasicResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST

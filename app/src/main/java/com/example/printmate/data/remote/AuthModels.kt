@@ -1,5 +1,6 @@
 package com.example.printmate.data.remote
 
+import com.example.printmate.data.model.BasicResponse
 import com.google.gson.annotations.SerializedName
 
 data class RegisterRequest(
@@ -17,15 +18,10 @@ data class RefreshRequest(
     val refreshToken: String
 )
 
-data class BasicResponse(
-    val status: Boolean,
-    val message: String
-)
-
 data class LoginResponse(
-    val status: Boolean,
-    val message: String,
-    val data: LoginData?
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String? = null,
+    @SerializedName("data") val data: LoginData? = null
 )
 
 data class LoginData(
@@ -41,9 +37,9 @@ data class UserDto(
 )
 
 data class RefreshResponse(
-    val status: Boolean,
-    val message: String,
-    val data: RefreshData?
+    @SerializedName("success") val success: Boolean,
+    @SerializedName("message") val message: String? = null,
+    @SerializedName("data") val data: RefreshData? = null
 )
 
 data class RefreshData(

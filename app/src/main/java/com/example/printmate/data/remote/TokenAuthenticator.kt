@@ -17,7 +17,6 @@ class TokenAuthenticator(
             return null
         }
 
-        // Cegah pengulangan tanpa batas jika token tetap ditolak
         if (responseCount(response) >= 2) {
             sessionManager.clearSession()
             return null
@@ -31,7 +30,7 @@ class TokenAuthenticator(
         val newAccessToken = runBlocking {
             try {
                 val res = refreshApiService.refresh(RefreshRequest(refreshToken))
-                if (res.isSuccessful && res.body()?.status == true) {
+                if (res.isSuccessful && res.body()?.success == true) {
                     res.body()?.data?.accessToken
                 } else {
                     null
