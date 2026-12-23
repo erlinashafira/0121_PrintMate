@@ -1,14 +1,9 @@
 package com.example.printmate.navigation
 
 import android.widget.Toast
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -20,11 +15,15 @@ import com.example.printmate.data.remote.RetrofitClient
 import com.example.printmate.data.repository.AuthRepository
 import com.example.printmate.data.repository.BahanBakuRepository
 import com.example.printmate.data.repository.KategoriRepository
+import com.example.printmate.data.repository.PelangganRepository
+import com.example.printmate.data.repository.PesananRepository
 import com.example.printmate.data.repository.ProdukRepository
 import com.example.printmate.screen.*
 import com.example.printmate.viewmodel.AuthViewModel
 import com.example.printmate.viewmodel.BahanBakuViewModel
 import com.example.printmate.viewmodel.KategoriViewModel
+import com.example.printmate.viewmodel.PelangganViewModel
+import com.example.printmate.viewmodel.PesananViewModel
 import com.example.printmate.viewmodel.ProdukViewModel
 
 @Composable
@@ -38,6 +37,8 @@ fun PrintMateNavGraph(navController: NavHostController) {
     val kategoriRepository = remember { KategoriRepository(apiService) }
     val bahanBakuRepository = remember { BahanBakuRepository(apiService) }
     val produkRepository = remember { ProdukRepository(apiService) }
+    val pelangganRepository = remember { PelangganRepository(apiService) }
+    val pesananRepository = remember { PesananRepository(apiService) }
 
     val startDestination = if (sessionManager.isLoggedIn()) {
         Screen.Home.route
@@ -46,6 +47,7 @@ fun PrintMateNavGraph(navController: NavHostController) {
     }
 
     NavHost(navController = navController, startDestination = startDestination) {
+        // --- AUTH ---
         composable(Screen.Login.route) {
             val authViewModel: AuthViewModel = viewModel(
                 factory = AuthViewModel.provideFactory(authRepository)
@@ -144,77 +146,7 @@ fun PrintMateNavGraph(navController: NavHostController) {
             arguments = listOf(navArgument("id") { type = NavType.IntType; defaultValue = -1 })
         ) { backStackEntry ->
             val bahanBakuViewModel: BahanBakuViewModel = viewModel(
-                factory = BahanBakuViewModel.provideFactory(bahanBakuRepository)
-            )
-            val id = backStackEntry.arguments?.getInt("id") ?: -1
-            BahanBakuFormScreen(
-                viewModel = bahanBakuViewModel,
-                bahanBakuId = id,
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        // --- PRODUK ---
-        composable(Screen.Products.route) {
-            val produkViewModel: ProdukViewModel = viewModel(
-                factory = ProdukViewModel.provideFactory(
-                    produkRepository,
-                    kategoriRepository,
-                    bahanBakuRepository
-                )
-            )
-            ProdukListScreen(
-                viewModel = produkViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToForm = { produk ->
-                    navController.navigate(Screen.ProductForm.createRoute(produk?.idProduk))
-                }
-            )
-        }
-
-        composable(
-            route = Screen.ProductForm.route,
-            arguments = listOf(navArgument("id") { type = NavType.IntType; defaultValue = -1 })
-        ) { backStackEntry ->
-            val produkViewModel: ProdukViewModel = viewModel(
-                factory = ProdukViewModel.provideFactory(
-                    produkRepository,
-                    kategoriRepository,
-                    bahanBakuRepository
-                )
-            )
-            val id = backStackEntry.arguments?.getInt("id") ?: -1
-            ProdukFormScreen(
-                viewModel = produkViewModel,
-                produkId = id,
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        composable(Screen.Customers.route) {
-            ComingSoonScreen("Kelola Pelanggan", onBack = { navController.popBackStack() })
-        }
-        composable(Screen.Orders.route) {
-            ComingSoonScreen("Kelola Pesanan", onBack = { navController.popBackStack() })
-        }
-    }
-}
-
-@Composable
-private fun ComingSoonScreen(title: String, onBack: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = "Modul ini akan dikerjakan setelah Produk.")
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onBack) {
-            Text("Kembali")
+                factory = BahanBakuViewModel.provideFactory(bahanBakuRepository))
         }
     }
 }

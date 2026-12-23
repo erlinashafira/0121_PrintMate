@@ -58,4 +58,45 @@ interface ApiService {
     @DELETE("api/produk/{id}")
     suspend fun deleteProduk(@Path("id") id: Int): Response<BasicResponse>
 
+    // --- PESANAN ---
+    @GET("api/pesanan")
+    suspend fun getPesanan(
+        @Query("search") search: String? = null,
+        @Query("status") status: String? = null
+    ): Response<PesananListResponse>
+
+    @GET("api/pesanan/{id}")
+    suspend fun getPesananById(@Path("id") id: Int): Response<PesananSingleResponse>
+
+    @POST("api/pesanan")
+    suspend fun createPesanan(@Body request: PesananCreateRequest): Response<PesananSingleResponse>
+
+    @PUT("api/pesanan/{id}/status")
+    suspend fun updateStatusPesanan(
+        @Path("id") id: Int,
+        @Body request: PesananStatusRequest
+    ): Response<PesananSingleResponse>
+
+    @DELETE("api/pesanan/{id}")
+    suspend fun deletePesanan(@Path("id") id: Int): Response<BasicResponse>
+
+    // --- PELANGGAN ---
+    @GET("api/pelanggan")
+    suspend fun getPelanggan(@Query("search") search: String? = null): Response<PelangganListResponse>
+
+    @GET("api/pelanggan/{id}")
+    suspend fun getPelangganById(@Path("id") id: Int): Response<PelangganSingleResponse>
+
+    @POST("api/pelanggan")
+    suspend fun createPelanggan(@Body request: PelangganRequest): Response<PelangganSingleResponse>
+
+    @PUT("api/pelanggan/{id}")
+    suspend fun updatePelanggan(
+        @Path("id") id: Int,
+        @Body request: PelangganRequest
+    ): Response<PelangganSingleResponse>
+
+    @DELETE("api/pelanggan/{id}")
+    suspend fun deletePelanggan(@Path("id") id: Int): Response<BasicResponse>
+
 }

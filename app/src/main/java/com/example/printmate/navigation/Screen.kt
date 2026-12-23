@@ -21,4 +21,11 @@ sealed class Screen(val route: String) {
     }
     data object Customers : Screen("customers")
     data object Orders : Screen("orders")
+    data object OrderForm : Screen("order_form")
+    data object OrderDetail : Screen("order_detail/{id}") {
+        fun createRoute(id: Int): String = "order_detail/$id"
+    }
+
+
+
 }
