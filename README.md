@@ -8,8 +8,8 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 
 - Autentikasi: Selesai
 - Kategori: Selesai (untukk Model, API Service, Repository, ViewModel, dan Screen)
-- Bahan Baku: Belum
-- Produk: Belum
+- Bahan Baku: Selesai
+- Produk: Selesaii
 - Pelanggan: Belum
 - Pesanan: Belum
 
@@ -34,3 +34,10 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 #### Minggu 4 (12 Desember 2026)
 - Menambahkan dependensi Material Icons Extended
 - Mengimplementasikan modul Kategori pada Android Model, ApiService, KategoriRepository, KategoriViewModel, serta halaman daftar dan form KategoriScreen
+
+#### Minggu 5 (16 Desember 2026)
+- Menyempurnakan konfigurasi JWT client dan mengimplementasikan tampilan LoginScreen, RegisterScreen, serta HomeScreen
+- Menyempurnakan validasi input dan form ubah pada modul Kategori
+- Mengimplementasikan modul Bahan Baku
+- Mengimplementasikan modul Produk
+- Menghubungkan navigasi modul Autentikasi, Kategori, Bahan Baku, dan Produk pada `Screen` dan `PrintMateNavGraph`
