@@ -12,6 +12,8 @@ import com.example.printmate.data.model.Produk
 import com.example.printmate.data.repository.BahanBakuRepository
 import com.example.printmate.data.repository.KategoriRepository
 import com.example.printmate.data.repository.ProdukRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class ProdukUiState(
@@ -43,12 +45,11 @@ class ProdukViewModel(
 
     private val namaProdukRegex = Regex("^[a-zA-Z0-9\\s\\-/()+]+$")
     private val hasLetterRegex = Regex(".*[a-zA-Z].*")
-
-    init {
-        loadInitialList()
-    }
+    private var searchJob: Job? = null
+    private var listRequestId = 0
 
     fun loadInitialList() {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             val katRes = kategoriRepository.getAll()
@@ -56,6 +57,12 @@ class ProdukViewModel(
                 search = uiState.searchQuery,
                 idKategori = uiState.selectedFilterKategoriId
             )
+            if (requestId != listRequestId) {
+                katRes.getOrNull()?.let { data ->
+                    uiState = uiState.copy(kategoriList = data)
+                }
+                return@launch
+            }
             uiState = uiState.copy(
                 isLoading = false,
                 kategoriList = katRes.getOrDefault(uiState.kategoriList),
@@ -67,10 +74,15 @@ class ProdukViewModel(
 
     fun onSearchQueryChange(query: String) {
         uiState = uiState.copy(searchQuery = query)
-        loadProduk(query, uiState.selectedFilterKategoriId)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(300)
+            loadProduk(query, uiState.selectedFilterKategoriId)
+        }
     }
 
     fun onFilterKategoriChange(idKategori: Int) {
+        searchJob?.cancel()
         uiState = uiState.copy(selectedFilterKategoriId = idKategori)
         loadProduk(uiState.searchQuery, idKategori)
     }
@@ -79,13 +91,16 @@ class ProdukViewModel(
         query: String = uiState.searchQuery,
         idKategori: Int = uiState.selectedFilterKategoriId
     ) {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             produkRepository.getAll(query, idKategori).fold(
                 onSuccess = { data ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, list = data)
                 },
                 onFailure = { err ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
                 }
             )
@@ -96,7 +111,7 @@ class ProdukViewModel(
         viewModelScope.launch {
             uiState = uiState.copy(
                 isLoading = true,
-                selectedProduk = if (produkId > 0) uiState.selectedProduk else null,
+                selectedProduk = null,
                 kategoriError = null,
                 bahanBakuError = null,
                 namaError = null,
@@ -154,7 +169,7 @@ class ProdukViewModel(
             cleanedHarga.isEmpty() -> "Harga produk wajib diisi"
             parsedHarga == null -> "Harga harus berupa angka"
             cleanedHarga.startsWith("0") -> "Format harga tidak valid"
-            parsedHarga < 500L -> "Harga minimal Rp 500"
+            parsedHarga < 1L -> "Harga harus lebih dari 0"
             parsedHarga > 100_000_000L -> "Harga maksimal Rp 100.000.000"
             else -> null
         }
@@ -237,7 +252,7 @@ class ProdukViewModel(
 
     fun deleteProduk(idProduk: Int) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
             produkRepository.delete(idProduk).fold(
                 onSuccess = { msg ->
                     uiState = uiState.copy(isLoading = false, successMessage = msg)
