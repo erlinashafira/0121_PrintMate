@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.printmate.data.model.Kategori
 import com.example.printmate.data.repository.KategoriRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class KategoriUiState(
@@ -28,14 +30,16 @@ class KategoriViewModel(private val repository: KategoriRepository) : ViewModel(
 
     private val namaKategoriRegex = Regex("^[a-zA-Z0-9\\s\\-/()+]+$")
     private val hasLetterRegex = Regex(".*[a-zA-Z].*")
-
-    init {
-        loadKategori()
-    }
+    private var searchJob: Job? = null
+    private var listRequestId = 0
 
     fun onSearchQueryChange(query: String) {
         uiState = uiState.copy(searchQuery = query)
-        loadKategori(query)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(300)
+            loadKategori(query)
+        }
     }
 
     fun clearFormState() {
@@ -49,13 +53,16 @@ class KategoriViewModel(private val repository: KategoriRepository) : ViewModel(
     }
 
     fun loadKategori(query: String = uiState.searchQuery) {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getAll(query).fold(
                 onSuccess = { data ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, list = data)
                 },
                 onFailure = { err ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
                 }
             )
@@ -68,7 +75,12 @@ class KategoriViewModel(private val repository: KategoriRepository) : ViewModel(
             return
         }
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, namaError = null, deskripsiError = null)
+            uiState = uiState.copy(
+                isLoading = true,
+                errorMessage = null,
+                namaError = null,
+                deskripsiError = null
+            )
             repository.getById(id).fold(
                 onSuccess = { item ->
                     uiState = uiState.copy(isLoading = false, selectedKategori = item)
@@ -102,12 +114,21 @@ class KategoriViewModel(private val repository: KategoriRepository) : ViewModel(
         } else null
 
         if (namaErr != null || deskripsiErr != null) {
-            uiState = uiState.copy(namaError = namaErr, deskripsiError = deskripsiErr, errorMessage = null)
+            uiState = uiState.copy(
+                namaError = namaErr,
+                deskripsiError = deskripsiErr,
+                errorMessage = null
+            )
             return
         }
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, namaError = null, deskripsiError = null)
+            uiState = uiState.copy(
+                isLoading = true,
+                errorMessage = null,
+                namaError = null,
+                deskripsiError = null
+            )
             val result = if (idKategori == null || idKategori == 0) {
                 repository.create(cleanedNama, cleanedDeskripsi)
             } else {

@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.printmate.data.model.Kategori
@@ -83,6 +84,17 @@ fun KategoriListScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp)
                     )
+                }
+            }
+
+            state.successMessage?.let { msg ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Text(msg, modifier = Modifier.padding(12.dp))
                 }
             }
 
@@ -177,6 +189,7 @@ fun KategoriFormScreen(
     kategoriId: Int,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val state = viewModel.uiState
     val isEdit = kategoriId > 0
     var nama by remember { mutableStateOf("") }
@@ -269,7 +282,10 @@ fun KategoriFormScreen(
                         idKategori = if (isEdit) kategoriId else null,
                         nama = nama,
                         deskripsi = deskripsi,
-                        onSuccess = onNavigateBack
+                        onSuccess = {
+                            context.toast("kategori berhasil disimpan")
+                            onNavigateBack()
+                        }
                     )
                 },
                 enabled = !state.isLoading,
