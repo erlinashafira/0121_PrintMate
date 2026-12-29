@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -66,7 +67,7 @@ fun PelangganListScreen(
                 value = state.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Cari nama atau nomor HP...") },
+                placeholder = { Text("Cari nama pelanggan...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true
             )
@@ -85,6 +86,23 @@ fun PelangganListScreen(
                     Text(
                         text = error,
                         color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            state.successMessage?.let { msg ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
@@ -130,13 +148,6 @@ fun PelangganListScreen(
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Medium
                                         )
-                                        if (!item.email.isNullOrBlank()) {
-                                            Text(
-                                                text = item.email,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
                                         if (!item.alamat.isNullOrBlank()) {
                                             Text(
                                                 text = item.alamat,
@@ -195,12 +206,12 @@ fun PelangganFormScreen(
     pelangganId: Int,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val state = viewModel.uiState
     val isEdit = pelangganId > 0
 
     var nama by remember { mutableStateOf("") }
     var noHp by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
     var alamat by remember { mutableStateOf("") }
 
     LaunchedEffect(pelangganId) {
@@ -212,7 +223,6 @@ fun PelangganFormScreen(
             state.selectedPelanggan?.let { item ->
                 nama = item.nama
                 noHp = item.noHp
-                email = item.email ?: ""
                 alamat = item.alamat ?: ""
             }
         }
@@ -272,31 +282,15 @@ fun PelangganFormScreen(
             OutlinedTextField(
                 value = noHp,
                 onValueChange = { input ->
-                    noHp = input.filterIndexed { index, ch ->
-                        ch.isDigit() || (index == 0 && ch == '+')
-                    }.take(16)
+                    noHp = input.filter { it.isDigit() }.take(15)
                 },
                 label = { Text("Nomor HP / WhatsApp *") },
                 placeholder = { Text("Contoh: 081234567890") },
                 isError = state.noHpError != null,
                 supportingText = {
-                    Text(state.noHpError ?: "Format 08... atau +628...")
+                    Text(state.noHpError ?: "Hanya angka, 8–15 digit (${noHp.length}/15)")
                 },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = email,
-                onValueChange = { if (it.length <= 100) email = it },
-                label = { Text("Email (Opsional)") },
-                placeholder = { Text("Contoh: pelanggan@gmail.com") },
-                isError = state.emailError != null,
-                supportingText = {
-                    state.emailError?.let { Text(it) }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -308,7 +302,7 @@ fun PelangganFormScreen(
                 placeholder = { Text("Contoh: Jl. Brawijaya, Kasihan, Bantul") },
                 isError = state.alamatError != null,
                 supportingText = {
-                    Text(state.alamatError ?: "${alamat.length}/255 karakter")
+                    Text(state.alamatError ?: "Opsional, 5–255 karakter (${alamat.length}/255)")
                 },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3
@@ -320,9 +314,11 @@ fun PelangganFormScreen(
                         idPelanggan = if (isEdit) pelangganId else null,
                         nama = nama,
                         noHp = noHp,
-                        email = email,
                         alamat = alamat,
-                        onSuccess = onNavigateBack
+                        onSuccess = {
+                            context.toast("Kategori berhasil disimpan")
+                            onNavigateBack()
+                        }
                     )
                 },
                 enabled = !state.isLoading,

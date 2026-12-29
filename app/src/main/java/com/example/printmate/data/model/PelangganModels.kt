@@ -3,18 +3,19 @@ package com.example.printmate.data.model
 import com.google.gson.annotations.SerializedName
 
 data class Pelanggan(
-    @SerializedName("id_pelanggan") val idPelanggan: Int = 0,
-    @SerializedName("nama") val nama: String = "",
-    @SerializedName("no_hp") val noHp: String = "",
-    @SerializedName("email") val email: String? = null,
-    @SerializedName("alamat") val alamat: String? = null
+    @SerializedName("id_pelanggan")
+    val idPelanggan: Int = 0,
+    val nama: String = "",
+    @SerializedName("no_hp")
+    val noHp: String = "",
+    val alamat: String? = null
 )
 
 data class PelangganRequest(
-    @SerializedName("nama") val nama: String,
-    @SerializedName("no_hp") val noHp: String,
-    @SerializedName("email") val email: String?,
-    @SerializedName("alamat") val alamat: String?
+    val nama: String,
+    @SerializedName("no_hp")
+    val noHp: String,
+    val alamat: String? = null
 )
 
 data class PelangganListResponse(

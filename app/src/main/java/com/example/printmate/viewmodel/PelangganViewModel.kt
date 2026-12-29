@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.printmate.data.model.Pelanggan
 import com.example.printmate.data.repository.PelangganRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class PelangganUiState(
@@ -17,7 +19,6 @@ data class PelangganUiState(
     val isLoading: Boolean = false,
     val namaError: String? = null,
     val noHpError: String? = null,
-    val emailError: String? = null,
     val alamatError: String? = null,
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -32,26 +33,29 @@ class PelangganViewModel(
 
     private val namaPelangganRegex = Regex("^[a-zA-Z0-9\\s.'\\-,()&]+$")
     private val hasLetterRegex = Regex(".*[a-zA-Z].*")
-    private val noHpRegex = Regex("^(?:\\+62|62|0)8[1-9][0-9]{7,11}$")
-    private val emailRegex = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
-
-    init {
-        loadPelanggan()
-    }
+    private var searchJob: Job? = null
+    private var listRequestId = 0
 
     fun onSearchQueryChange(query: String) {
         uiState = uiState.copy(searchQuery = query)
-        loadPelanggan(query)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(300)
+            loadPelanggan(query)
+        }
     }
 
     fun loadPelanggan(query: String = uiState.searchQuery) {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getAll(query).fold(
                 onSuccess = { data ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, list = data)
                 },
                 onFailure = { err ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
                 }
             )
@@ -63,7 +67,6 @@ class PelangganViewModel(
             selectedPelanggan = null,
             namaError = null,
             noHpError = null,
-            emailError = null,
             alamatError = null,
             errorMessage = null
         )
@@ -87,13 +90,11 @@ class PelangganViewModel(
         idPelanggan: Int?,
         nama: String,
         noHp: String,
-        email: String,
         alamat: String,
         onSuccess: () -> Unit
     ) {
         val cleanedNama = nama.trim().replace(Regex("\\s+"), " ")
-        val cleanedNoHp = noHp.trim().replace(Regex("[\\s\\-()]"), "")
-        val cleanedEmail = email.trim().lowercase()
+        val cleanedNoHp = noHp.trim()
         val cleanedAlamat = alamat.trim().replace(Regex("\\s+"), " ")
 
         val namaErr = when {
@@ -106,50 +107,42 @@ class PelangganViewModel(
 
         val noHpErr = when {
             cleanedNoHp.isEmpty() -> "Nomor HP wajib diisi"
-            !noHpRegex.matches(cleanedNoHp) -> "Gunakan format valid, contoh: 081234567890 atau +6281234567890"
-            else -> null
-        }
-
-        val emailErr = when {
-            cleanedEmail.isEmpty() -> null
-            cleanedEmail.length > 100 || !emailRegex.matches(cleanedEmail) -> "Format email tidak valid"
+            !cleanedNoHp.all { it.isDigit() } -> "Nomor HP hanya boleh berisi angka"
+            cleanedNoHp.length < 8 || cleanedNoHp.length > 15 -> "Nomor HP wajib 8–15 digit angka"
             else -> null
         }
 
         val alamatErr = when {
             cleanedAlamat.isEmpty() -> null
-            cleanedAlamat.length < 5 || cleanedAlamat.length > 255 -> "Alamat wajib 5–255 karakter"
-            !hasLetterRegex.matches(cleanedAlamat) -> "Alamat wajib mengandung huruf"
+            cleanedAlamat.length < 5 -> "Alamat terlalu pendek, minimal 5 karakter"
+            cleanedAlamat.length > 255 -> "Alamat maksimal 255 karakter"
+            !hasLetterRegex.matches(cleanedAlamat) -> "Alamat harus mengandung huruf, tidak boleh angka atau simbol saja"
             else -> null
         }
 
-        if (namaErr != null || noHpErr != null || emailErr != null || alamatErr != null) {
+        if (namaErr != null || noHpErr != null || alamatErr != null) {
             uiState = uiState.copy(
                 namaError = namaErr,
                 noHpError = noHpErr,
-                emailError = emailErr,
                 alamatError = alamatErr,
                 errorMessage = null
             )
             return
         }
 
-        val normalizedNoHp = cleanedNoHp.replace(Regex("^\\+?62"), "0")
-
         viewModelScope.launch {
             uiState = uiState.copy(
                 isLoading = true,
                 namaError = null,
                 noHpError = null,
-                emailError = null,
                 alamatError = null,
                 errorMessage = null
             )
 
             val result = if (idPelanggan == null || idPelanggan == 0) {
-                repository.create(cleanedNama, normalizedNoHp, cleanedEmail, cleanedAlamat)
+                repository.create(cleanedNama, cleanedNoHp, cleanedAlamat)
             } else {
-                repository.update(idPelanggan, cleanedNama, normalizedNoHp, cleanedEmail, cleanedAlamat)
+                repository.update(idPelanggan, cleanedNama, cleanedNoHp, cleanedAlamat)
             }
 
             result.fold(
@@ -167,7 +160,7 @@ class PelangganViewModel(
 
     fun deletePelanggan(idPelanggan: Int) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
             repository.delete(idPelanggan).fold(
                 onSuccess = { msg ->
                     uiState = uiState.copy(isLoading = false, successMessage = msg)
