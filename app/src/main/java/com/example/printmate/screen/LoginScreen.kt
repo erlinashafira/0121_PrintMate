@@ -1,7 +1,15 @@
 package com.example.printmate.screen
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,95 +31,89 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     val state = viewModel.uiState
+    val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) {
-        viewModel.clearState()
-    }
+    LaunchedEffect(Unit) { viewModel.clearState() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "PrintMate",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Masuk sebagai Pengelola",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        state.errorMessage?.let { error ->
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-            ) {
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(12.dp)
+    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(color = colors.primary, shape = MaterialTheme.shapes.extraLarge) {
+                Icon(
+                    Icons.Default.Print,
+                    contentDescription = null,
+                    modifier = Modifier.padding(20.dp).size(44.dp)
                 )
             }
-        }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "PrintMate",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary
+            )
+            Text("Masuk sebagai Pengelola", color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(32.dp))
 
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            isError = state.emailError != null,
-            supportingText = { state.emailError?.let { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Kata Sandi") },
-            isError = state.passwordError != null,
-            supportingText = { state.passwordError?.let { Text(it) } },
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = {
-                TextButton(onClick = { showPassword = !showPassword }) {
-                    Text(if (showPassword) "Sembunyi" else "Lihat")
+            state.errorMessage?.let { error ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = colors.errorContainer),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                ) {
+                    Text(error, color = colors.onErrorContainer, modifier = Modifier.padding(12.dp))
                 }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+            }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = { viewModel.login(email, password, onSuccess = onLoginSuccess) },
-            enabled = !state.isLoading,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (state.isLoading) "Memproses..." else "Masuk")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(
-            onClick = onNavigateToRegister,
-            enabled = !state.isLoading
-        ) {
-            Text("Belum punya akun? Daftar di sini")
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Email") },
+                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                isError = state.emailError != null,
+                supportingText = { state.emailError?.let { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Kata Sandi") },
+                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (showPassword) "Sembunyikan" else "Lihat"
+                        )
+                    }
+                },
+                isError = state.passwordError != null,
+                supportingText = { state.passwordError?.let { Text(it) } },
+                visualTransformation = if (showPassword) VisualTransformation.None
+                else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { viewModel.login(email, password, onSuccess = onLoginSuccess) },
+                enabled = !state.isLoading,
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(if (state.isLoading) "Memproses..." else "Masuk")
+            }
+            TextButton(onClick = onNavigateToRegister, enabled = !state.isLoading) {
+                Text("Belum punya akun? Daftar di sini")
+            }
         }
     }
 }

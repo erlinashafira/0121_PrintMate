@@ -1,12 +1,22 @@
 package com.example.printmate.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -22,14 +32,19 @@ fun HomeScreen(
     onLogout: () -> Unit
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("PrintMate") },
+                title = { Text("PrintMate", fontWeight = FontWeight.Bold) },
                 actions = {
-                    TextButton(onClick = { showLogoutDialog = true }) {
-                        Text("Logout", color = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = { showLogoutDialog = true }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Logout",
+                            tint = colors.error
+                        )
                     }
                 }
             )
@@ -39,47 +54,59 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Halo, $userName",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Kelola data master dan transaksi percetakan merchandise",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                color = colors.primary,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        "Halo, $userName",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Kelola data dan pesanan percetakan merchandise",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
             MenuCard(
-                title = "1. Kategori",
-                subtitle = "Kelola jenis produk (stiker, pin, gantungan, art print)",
-                onClick = onNavigateToCategories
+                "Pesanan", "Catat pesanan, status produksi, dan desain",
+                Icons.AutoMirrored.Filled.ReceiptLong,
+                colors.secondaryContainer, colors.onSecondaryContainer, onNavigateToOrders
+            )
+            Text(
+                "Data Master",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp)
             )
             MenuCard(
-                title = "2. Bahan Baku",
-                subtitle = "Kelola persediaan material produksi dan stok manual",
-                onClick = onNavigateToRawMaterials
+                "Kategori", "Jenis produk: stiker, pin, gantungan, art print",
+                Icons.Default.Category,
+                colors.primaryContainer, colors.onPrimaryContainer, onNavigateToCategories
             )
             MenuCard(
-                title = "3. Produk",
-                subtitle = "Kelola daftar merchandise, harga, dan minimal order",
-                onClick = onNavigateToProducts
+                "Bahan Baku", "Persediaan material dan stok",
+                Icons.Default.Inventory2,
+                colors.tertiaryContainer, colors.onTertiaryContainer, onNavigateToRawMaterials
             )
             MenuCard(
-                title = "4. Pelanggan",
-                subtitle = "Kelola data pemesan (nama, nomor HP, alamat)",
-                onClick = onNavigateToCustomers
+                "Produk", "Daftar merchandise, harga, dan minimal order",
+                Icons.Default.ShoppingBag,
+                colors.primaryContainer, colors.onPrimaryContainer, onNavigateToProducts
             )
             MenuCard(
-                title = "5. Pesanan",
-                subtitle = "Catat pesanan pelanggan, status produksi, dan desain",
-                onClick = onNavigateToOrders
+                "Pelanggan", "Nama, nomor HP, dan alamat pemesan",
+                Icons.Default.People,
+                colors.tertiaryContainer, colors.onTertiaryContainer, onNavigateToCustomers
             )
         }
     }
@@ -90,46 +117,58 @@ fun HomeScreen(
             title = { Text("Konfirmasi Logout") },
             text = { Text("Apakah Anda yakin ingin keluar dari akun ini?") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLogoutDialog = false
-                        onLogout()
-                    }
-                ) {
-                    Text("Logout", color = MaterialTheme.colorScheme.error)
-                }
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    onLogout()
+                }) { Text("Logout", color = colors.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("Batal")
-                }
+                TextButton(onClick = { showLogoutDialog = false }) { Text("Batal") }
             }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MenuCard(
     title: String,
     subtitle: String,
+    icon: ImageVector,
+    iconBackground: Color,
+    iconTint: Color,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Surface(color = iconBackground, shape = MaterialTheme.shapes.small) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
