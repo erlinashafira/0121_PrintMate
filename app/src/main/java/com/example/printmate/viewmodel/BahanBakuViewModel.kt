@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.printmate.data.model.BahanBaku
 import com.example.printmate.data.repository.BahanBakuRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class BahanBakuUiState(
@@ -30,14 +32,16 @@ class BahanBakuViewModel(private val repository: BahanBakuRepository) : ViewMode
     private val namaBahanRegex = Regex("^[a-zA-Z0-9\\s\\-/()+]+$")
     private val satuanRegex = Regex("^[a-zA-Z\\s]+$")
     private val hasLetterRegex = Regex(".*[a-zA-Z].*")
-
-    init {
-        loadBahanBaku()
-    }
+    private var searchJob: Job? = null
+    private var listRequestId = 0
 
     fun onSearchQueryChange(query: String) {
         uiState = uiState.copy(searchQuery = query)
-        loadBahanBaku(query)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(300)
+            loadBahanBaku(query)
+        }
     }
 
     fun clearFormState() {
@@ -52,13 +56,16 @@ class BahanBakuViewModel(private val repository: BahanBakuRepository) : ViewMode
     }
 
     fun loadBahanBaku(query: String = uiState.searchQuery) {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getAll(query).fold(
                 onSuccess = { data ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, list = data)
                 },
                 onFailure = { err ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
                 }
             )

@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,17 @@ fun BahanBakuListScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp)
                     )
+                }
+            }
+
+            state.successMessage?.let { msg ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Text(msg, modifier = Modifier.padding(12.dp))
                 }
             }
 
@@ -182,6 +194,7 @@ fun BahanBakuFormScreen(
     bahanBakuId: Int,
     onNavigateBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val state = viewModel.uiState
     val isEdit = bahanBakuId > 0
     var nama by remember { mutableStateOf("") }
@@ -296,7 +309,10 @@ fun BahanBakuFormScreen(
                         nama = nama,
                         satuan = satuan,
                         stokText = stokText,
-                        onSuccess = onNavigateBack
+                        onSuccess = {
+                            context.toast("Kategori berhasil disimpan")
+                            onNavigateBack()
+                        }
                     )
                 },
                 enabled = !state.isLoading,
