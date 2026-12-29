@@ -1,94 +1,166 @@
 package com.example.printmate.data.repository
 
+import com.example.printmate.data.model.CreatePesananRequest
 import com.example.printmate.data.model.Pesanan
-import com.example.printmate.data.model.PesananCreateRequest
 import com.example.printmate.data.model.PesananItemRequest
-import com.example.printmate.data.model.PesananStatusRequest
+import com.example.printmate.data.model.UpdatePesananRequest
 import com.example.printmate.data.remote.ApiService
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
+import retrofit2.Response
+import java.io.IOException
 
 class PesananRepository(private val apiService: ApiService) {
 
-    private fun parseError(errorBody: String?, fallback: String): String {
-        return try {
-            if (errorBody.isNullOrBlank()) fallback
-            else JSONObject(errorBody).optString("message", fallback)
-        } catch (_: Exception) {
-            fallback
-        }
-    }
-
     suspend fun getAll(
-        search: String? = null,
-        status: String? = null
-    ): Result<List<Pesanan>> = try {
-        val response = apiService.getPesanan(
-            search = search?.takeIf { it.isNotBlank() },
-            status = status?.takeIf { it.isNotBlank() && it != "Semua" }
-        )
-        if (response.isSuccessful && response.body()?.success == true) {
-            Result.success(response.body()?.data ?: emptyList())
-        } else {
-            Result.failure(Exception(parseError(response.errorBody()?.string(), "Gagal memuat pesanan")))
+        search: String = "",
+        status: String = "Semua"
+    ): Result<List<Pesanan>> {
+        return try {
+            val response = apiService.getPesanan(
+                search = search.trim().takeIf { it.isNotEmpty() },
+                status = status.trim().takeIf { it.isNotEmpty() && it != "Semua" }
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                Result.success(body.data ?: emptyList())
+            } else {
+                Result.failure(
+                    Exception(
+                        body?.message ?: parseError(response, "Gagal memuat data pesanan")
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            Result.failure(Exception("Tidak dapat terhubung ke server. Pastikan backend berjalan."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Terjadi kesalahan saat memuat pesanan"))
         }
-    } catch (e: Exception) {
-        Result.failure(Exception("Koneksi gagal: ${e.localizedMessage}"))
     }
 
-    suspend fun getById(id: Int): Result<Pesanan> = try {
-        val response = apiService.getPesananById(id)
-        val item = response.body()?.data
-        if (response.isSuccessful && response.body()?.success == true && item != null) {
-            Result.success(item)
-        } else {
-            Result.failure(Exception(parseError(response.errorBody()?.string(), "Pesanan tidak ditemukan")))
+    suspend fun getById(id: Int): Result<Pesanan> {
+        return try {
+            val response = apiService.getPesananById(id)
+            val body = response.body()
+            val item = body?.data
+            if (response.isSuccessful && body?.success == true && item != null) {
+                Result.success(item)
+            } else {
+                Result.failure(
+                    Exception(
+                        body?.message ?: parseError(response, "Gagal memuat detail pesanan")
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            Result.failure(Exception("Tidak dapat terhubung ke server. Pastikan backend berjalan."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Terjadi kesalahan saat memuat detail pesanan"))
         }
-    } catch (e: Exception) {
-        Result.failure(Exception("Koneksi gagal: ${e.localizedMessage}"))
     }
 
     suspend fun create(
         idPelanggan: Int,
+        tanggalTarget: String,
         catatan: String,
-        desainUri: String?,
         items: List<PesananItemRequest>
-    ): Result<String> = try {
-        val response = apiService.createPesanan(
-            PesananCreateRequest(
+    ): Result<String> {
+        return try {
+            val request = CreatePesananRequest(
                 idPelanggan = idPelanggan,
-                catatan = catatan.takeIf { it.isNotBlank() },
-                desainUri = desainUri?.takeIf { it.isNotBlank() },
+                tanggalTarget = tanggalTarget,
+                catatan = catatan.ifBlank { null },
                 items = items
             )
-        )
-        if (response.isSuccessful && response.body()?.success == true) {
-            Result.success(response.body()?.message ?: "Pesanan berhasil dibuat")
-        } else {
-            Result.failure(Exception(parseError(response.errorBody()?.string(), "Gagal membuat pesanan")))
+            val response = apiService.createPesanan(request)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                Result.success(body.message ?: "Pesanan berhasil disimpan")
+            } else {
+                Result.failure(
+                    Exception(
+                        body?.message ?: parseError(response, "Gagal menyimpan pesanan")
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            Result.failure(Exception("Tidak dapat terhubung ke server. Pastikan backend berjalan."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Terjadi kesalahan saat menyimpan pesanan"))
         }
-    } catch (e: Exception) {
-        Result.failure(Exception("Koneksi gagal: ${e.localizedMessage}"))
     }
 
-    suspend fun updateStatus(id: Int, status: String): Result<String> = try {
-        val response = apiService.updateStatusPesanan(id, PesananStatusRequest(status))
-        if (response.isSuccessful && response.body()?.success == true) {
-            Result.success(response.body()?.message ?: "Status pesanan berhasil diperbarui")
-        } else {
-            Result.failure(Exception(parseError(response.errorBody()?.string(), "Gagal memperbarui status")))
+    suspend fun update(
+        idPesanan: Int,
+        tanggalTarget: String,
+        status: String,
+        catatan: String
+    ): Result<String> {
+        return try {
+            val request = UpdatePesananRequest(
+                tanggalTarget = tanggalTarget,
+                status = status,
+                catatan = catatan.ifBlank { null }
+            )
+            val response = apiService.updatePesanan(idPesanan, request)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                Result.success(body.message ?: "Pesanan berhasil diperbarui")
+            } else {
+                Result.failure(
+                    Exception(
+                        body?.message ?: parseError(response, "Gagal memperbarui pesanan")
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            Result.failure(Exception("Tidak dapat terhubung ke server. Pastikan backend berjalan."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Terjadi kesalahan saat memperbarui pesanan"))
         }
-    } catch (e: Exception) {
-        Result.failure(Exception("Koneksi gagal: ${e.localizedMessage}"))
     }
 
-    suspend fun delete(id: Int): Result<String> = try {
-        val response = apiService.deletePesanan(id)
-        if (response.isSuccessful && response.body()?.success == true) {
-            Result.success(response.body()?.message ?: "Pesanan berhasil dihapus")
-        } else {
-            Result.failure(Exception(parseError(response.errorBody()?.string(), "Gagal menghapus pesanan")))
+    suspend fun delete(idPesanan: Int): Result<String> {
+        return try {
+            val response = apiService.deletePesanan(idPesanan)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true) {
+                Result.success(body.message ?: "Pesanan berhasil dihapus")
+            } else {
+                Result.failure(
+                    Exception(
+                        body?.message ?: parseError(response, "Gagal menghapus pesanan")
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            Result.failure(Exception("Tidak dapat terhubung ke server. Pastikan backend berjalan."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.localizedMessage ?: "Terjadi kesalahan saat menghapus pesanan"))
         }
-    } catch (e: Exception) {
-        Result.failure(Exception("Koneksi gagal: ${e.localizedMessage}"))
+    }
+
+    private fun parseError(response: Response<*>, fallback: String): String {
+        return try {
+            val raw = response.errorBody()?.string()
+            if (!raw.isNullOrBlank()) {
+                val msg = JSONObject(raw).optString("message")
+                if (msg.isNotBlank()) msg else fallback
+            } else {
+                fallback
+            }
+        } catch (_: Exception) {
+            fallback
+        }
     }
 }

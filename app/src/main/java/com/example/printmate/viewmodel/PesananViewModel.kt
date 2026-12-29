@@ -11,27 +11,32 @@ import com.example.printmate.data.model.Pesanan
 import com.example.printmate.data.model.PesananItemDraft
 import com.example.printmate.data.model.PesananItemRequest
 import com.example.printmate.data.model.Produk
-import com.example.printmate.data.repository.BahanBakuRepository
 import com.example.printmate.data.repository.PelangganRepository
 import com.example.printmate.data.repository.PesananRepository
 import com.example.printmate.data.repository.ProdukRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 data class PesananUiState(
     val list: List<Pesanan> = emptyList(),
     val selectedPesanan: Pesanan? = null,
     val pelangganList: List<Pelanggan> = emptyList(),
     val produkTersediaList: List<Produk> = emptyList(),
-    val stokBahanMap: Map<Int, Int> = emptyMap(),
     val draftItems: List<PesananItemDraft> = emptyList(),
     val searchQuery: String = "",
     val selectedFilterStatus: String = "Semua",
     val isLoading: Boolean = false,
     val pelangganError: String? = null,
+    val tanggalTargetError: String? = null,
     val itemProdukError: String? = null,
     val itemJumlahError: String? = null,
     val itemsError: String? = null,
     val catatanError: String? = null,
+    val statusError: String? = null,
     val errorMessage: String? = null,
     val successMessage: String? = null
 ) {
@@ -41,23 +46,34 @@ data class PesananUiState(
 class PesananViewModel(
     private val pesananRepository: PesananRepository,
     private val pelangganRepository: PelangganRepository,
-    private val produkRepository: ProdukRepository,
-    private val bahanBakuRepository: BahanBakuRepository
+    private val produkRepository: ProdukRepository
 ) : ViewModel() {
 
     var uiState by mutableStateOf(PesananUiState())
         private set
 
-    init {
-        loadPesanan()
+    private val validStatuses = setOf("Diterima", "Produksi", "Selesai", "Diambil")
+    private val isoDateRegex = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private var nextLocalId = 0L
+    private var searchJob: Job? = null
+    private var listRequestId = 0
+
+    private fun todayIsoDate(): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        return sdf.format(Calendar.getInstance().time)
     }
 
     fun onSearchQueryChange(query: String) {
         uiState = uiState.copy(searchQuery = query)
-        loadPesanan(query, uiState.selectedFilterStatus)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(300)
+            loadPesanan(query, uiState.selectedFilterStatus)
+        }
     }
 
     fun onFilterStatusChange(status: String) {
+        searchJob?.cancel()
         uiState = uiState.copy(selectedFilterStatus = status)
         loadPesanan(uiState.searchQuery, status)
     }
@@ -66,30 +82,44 @@ class PesananViewModel(
         uiState = uiState.copy(itemProdukError = null, itemJumlahError = null, itemsError = null)
     }
 
+    fun clearTanggalTargetError() {
+        uiState = uiState.copy(tanggalTargetError = null)
+    }
+
+    fun clearPelangganError() {
+        uiState = uiState.copy(pelangganError = null)
+    }
+
     fun loadPesanan(
         query: String = uiState.searchQuery,
         status: String = uiState.selectedFilterStatus
     ) {
+        val requestId = ++listRequestId
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             pesananRepository.getAll(query, status).fold(
                 onSuccess = { data ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, list = data)
                 },
                 onFailure = { err ->
+                    if (requestId != listRequestId) return@fold
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
                 }
             )
         }
     }
 
-    fun loadDetail(pesananId: Int) {
+    fun loadDetail(pesananId: Int, keepState: Boolean = false) {
         viewModelScope.launch {
             uiState = uiState.copy(
                 isLoading = true,
-                selectedPesanan = null,
+                selectedPesanan = if (keepState) uiState.selectedPesanan else null,
+                tanggalTargetError = null,
+                catatanError = null,
+                statusError = null,
                 errorMessage = null,
-                successMessage = null
+                successMessage = if (keepState) uiState.successMessage else null
             )
             pesananRepository.getById(pesananId).fold(
                 onSuccess = { order ->
@@ -108,6 +138,7 @@ class PesananViewModel(
                 isLoading = true,
                 draftItems = emptyList(),
                 pelangganError = null,
+                tanggalTargetError = null,
                 itemProdukError = null,
                 itemJumlahError = null,
                 itemsError = null,
@@ -118,33 +149,23 @@ class PesananViewModel(
 
             val pelangganRes = pelangganRepository.getAll()
             val produkRes = produkRepository.getAll(status = "Tersedia")
-            val bahanRes = bahanBakuRepository.getAll()
-
-            val stokMap = bahanRes.getOrDefault(emptyList())
-                .associate { it.idBahanBaku to it.stok.toInt() }
 
             uiState = uiState.copy(
                 isLoading = false,
                 pelangganList = pelangganRes.getOrDefault(emptyList()),
                 produkTersediaList = produkRes.getOrDefault(emptyList())
                     .filter { it.status == "Tersedia" },
-                stokBahanMap = stokMap,
                 errorMessage = pelangganRes.exceptionOrNull()?.message
                     ?: produkRes.exceptionOrNull()?.message
-                    ?: bahanRes.exceptionOrNull()?.message
             )
         }
     }
 
-    fun remainingStockFor(idBahanBaku: Int): Int {
-        val totalStock = uiState.stokBahanMap[idBahanBaku] ?: 0
-        val reserved = uiState.draftItems
-            .filter { it.idBahanBaku == idBahanBaku }
-            .sumOf { it.jumlah }
-        return (totalStock - reserved).coerceAtLeast(0)
-    }
-
-    fun addDraftItem(produk: Produk?, jumlahText: String): Boolean {
+    fun addDraftItem(
+        produk: Produk?,
+        jumlahText: String,
+        pathGambarDesain: String?
+    ): Boolean {
         val cleanedJumlah = jumlahText.trim()
         val parsedJumlah = cleanedJumlah.toIntOrNull()
 
@@ -153,19 +174,13 @@ class PesananViewModel(
             return false
         }
 
-        val existingQty = uiState.draftItems
-            .firstOrNull { it.idProduk == produk.idProduk }?.jumlah ?: 0
-        val availableBeforeAdd = remainingStockFor(produk.idBahanBaku)
-
         val jumlahErr = when {
             cleanedJumlah.isEmpty() -> "Jumlah wajib diisi"
             parsedJumlah == null -> "Jumlah harus berupa angka bulat"
             cleanedJumlah.startsWith("0") || parsedJumlah < 1 -> "Jumlah minimal 1"
             parsedJumlah > 999_999 -> "Jumlah maksimal 999.999"
-            (existingQty + parsedJumlah) < produk.minimalOrder ->
+            parsedJumlah < produk.minimalOrder ->
                 "Minimal order produk ini ${produk.minimalOrder}"
-            parsedJumlah > availableBeforeAdd ->
-                "Sisa stok ${produk.namaBahanBaku} hanya $availableBeforeAdd ${produk.satuanBahanBaku}"
             else -> null
         }
 
@@ -174,29 +189,18 @@ class PesananViewModel(
             return false
         }
 
-        val updatedList = if (existingQty > 0) {
-            uiState.draftItems.map { item ->
-                if (item.idProduk == produk.idProduk) {
-                    item.copy(jumlah = item.jumlah + parsedJumlah!!)
-                } else {
-                    item
-                }
-            }
-        } else {
-            uiState.draftItems + PesananItemDraft(
-                idProduk = produk.idProduk,
-                namaProduk = produk.nama,
-                hargaSatuan = produk.harga,
-                minimalOrder = produk.minimalOrder,
-                idBahanBaku = produk.idBahanBaku,
-                namaBahanBaku = produk.namaBahanBaku,
-                satuanBahanBaku = produk.satuanBahanBaku,
-                jumlah = parsedJumlah!!
-            )
-        }
+        val newItem = PesananItemDraft(
+            localId = ++nextLocalId,
+            idProduk = produk.idProduk,
+            namaProduk = produk.nama,
+            hargaSatuan = produk.harga,
+            minimalOrder = produk.minimalOrder,
+            jumlah = parsedJumlah!!,
+            pathGambarDesain = pathGambarDesain
+        )
 
         uiState = uiState.copy(
-            draftItems = updatedList,
+            draftItems = uiState.draftItems + newItem,
             itemProdukError = null,
             itemJumlahError = null,
             itemsError = null
@@ -204,27 +208,37 @@ class PesananViewModel(
         return true
     }
 
-    fun removeDraftItem(idProduk: Int) {
+    fun removeDraftItem(localId: Long) {
         uiState = uiState.copy(
-            draftItems = uiState.draftItems.filterNot { it.idProduk == idProduk },
+            draftItems = uiState.draftItems.filterNot { it.localId == localId },
             itemJumlahError = null
         )
     }
 
     fun createPesanan(
         idPelanggan: Int,
+        tanggalTarget: String,
         catatan: String,
-        desainUri: String?,
         onSuccess: () -> Unit
     ) {
+        val cleanedTanggal = tanggalTarget.trim()
         val cleanedCatatan = catatan.trim().replace(Regex("\\s+"), " ")
+        val today = todayIsoDate()
+
         val pelangganErr = if (idPelanggan <= 0) "Pelanggan wajib dipilih" else null
-        val itemsErr = if (uiState.draftItems.isEmpty()) "Minimal tambahkan 1 item produk" else null
+        val tanggalErr = when {
+            cleanedTanggal.isEmpty() -> "Tanggal target selesai wajib diisi"
+            !isoDateRegex.matches(cleanedTanggal) -> "Format tanggal tidak valid"
+            cleanedTanggal < today -> "Tanggal target tidak boleh sebelum hari ini"
+            else -> null
+        }
+        val itemsErr = if (uiState.draftItems.isEmpty()) "Minimal tambahkan 1 baris produk" else null
         val catatanErr = if (cleanedCatatan.length > 500) "Catatan maksimal 500 karakter" else null
 
-        if (pelangganErr != null || itemsErr != null || catatanErr != null) {
+        if (pelangganErr != null || tanggalErr != null || itemsErr != null || catatanErr != null) {
             uiState = uiState.copy(
                 pelangganError = pelangganErr,
+                tanggalTargetError = tanggalErr,
                 itemsError = itemsErr,
                 catatanError = catatanErr,
                 errorMessage = null
@@ -236,19 +250,24 @@ class PesananViewModel(
             uiState = uiState.copy(
                 isLoading = true,
                 pelangganError = null,
+                tanggalTargetError = null,
                 itemsError = null,
                 catatanError = null,
                 errorMessage = null
             )
 
             val requestItems = uiState.draftItems.map {
-                PesananItemRequest(idProduk = it.idProduk, jumlah = it.jumlah)
+                PesananItemRequest(
+                    idProduk = it.idProduk,
+                    jumlah = it.jumlah,
+                    pathGambarDesain = it.pathGambarDesain
+                )
             }
 
             pesananRepository.create(
                 idPelanggan = idPelanggan,
+                tanggalTarget = cleanedTanggal,
                 catatan = cleanedCatatan,
-                desainUri = desainUri,
                 items = requestItems
             ).fold(
                 onSuccess = { msg ->
@@ -263,13 +282,51 @@ class PesananViewModel(
         }
     }
 
-    fun updateStatus(idPesanan: Int, status: String) {
+    fun updatePesanan(
+        idPesanan: Int,
+        tanggalTarget: String,
+        status: String,
+        catatan: String
+    ) {
+        val cleanedTanggal = tanggalTarget.trim()
+        val cleanedCatatan = catatan.trim().replace(Regex("\\s+"), " ")
+
+        val tanggalErr = when {
+            cleanedTanggal.isEmpty() -> "Tanggal target selesai wajib diisi"
+            !isoDateRegex.matches(cleanedTanggal) -> "Format tanggal tidak valid"
+            else -> null
+        }
+        val statusErr = if (status !in validStatuses) "Status pesanan tidak valid" else null
+        val catatanErr = if (cleanedCatatan.length > 500) "Catatan maksimal 500 karakter" else null
+
+        if (tanggalErr != null || statusErr != null || catatanErr != null) {
+            uiState = uiState.copy(
+                tanggalTargetError = tanggalErr,
+                statusError = statusErr,
+                catatanError = catatanErr,
+                errorMessage = null
+            )
+            return
+        }
+
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
-            pesananRepository.updateStatus(idPesanan, status).fold(
+            uiState = uiState.copy(
+                isLoading = true,
+                tanggalTargetError = null,
+                statusError = null,
+                catatanError = null,
+                errorMessage = null,
+                successMessage = null
+            )
+            pesananRepository.update(
+                idPesanan = idPesanan,
+                tanggalTarget = cleanedTanggal,
+                status = status,
+                catatan = cleanedCatatan
+            ).fold(
                 onSuccess = { msg ->
                     uiState = uiState.copy(isLoading = false, successMessage = msg)
-                    loadDetail(idPesanan)
+                    loadDetail(idPesanan, keepState = true)
                     loadPesanan()
                 },
                 onFailure = { err ->
@@ -279,14 +336,22 @@ class PesananViewModel(
         }
     }
 
-    fun deletePesanan(idPesanan: Int, onSuccess: () -> Unit = {}) {
+    fun deletePesanan(idPesanan: Int, onSuccess: (List<String>) -> Unit = {}) {
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
+
+            // Ambil path gambar dulu (jika ada) sebelum data di server dihapus
+            val imagePaths = pesananRepository.getById(idPesanan)
+                .getOrNull()
+                ?.details
+                ?.mapNotNull { it.pathGambarDesain }
+                ?: emptyList()
+
             pesananRepository.delete(idPesanan).fold(
                 onSuccess = { msg ->
                     uiState = uiState.copy(isLoading = false, successMessage = msg)
                     loadPesanan()
-                    onSuccess()
+                    onSuccess(imagePaths)
                 },
                 onFailure = { err ->
                     uiState = uiState.copy(isLoading = false, errorMessage = err.message)
@@ -294,13 +359,13 @@ class PesananViewModel(
             )
         }
     }
+
 
     companion object {
         fun provideFactory(
             pesananRepository: PesananRepository,
             pelangganRepository: PelangganRepository,
-            produkRepository: ProdukRepository,
-            bahanBakuRepository: BahanBakuRepository
+            produkRepository: ProdukRepository
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -308,8 +373,7 @@ class PesananViewModel(
                     return PesananViewModel(
                         pesananRepository,
                         pelangganRepository,
-                        produkRepository,
-                        bahanBakuRepository
+                        produkRepository
                     ) as T
                 }
             }

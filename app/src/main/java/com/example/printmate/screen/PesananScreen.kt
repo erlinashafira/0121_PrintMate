@@ -1,7 +1,7 @@
 package com.example.printmate.screen
 
-import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Search
@@ -30,13 +32,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.printmate.data.local.LocalImageStorage
+import com.example.printmate.data.model.Pelanggan
 import com.example.printmate.data.model.Pesanan
 import com.example.printmate.data.model.Produk
 import com.example.printmate.viewmodel.PesananViewModel
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
-private val STATUS_LIST = listOf("Menunggu", "Diproses", "Selesai", "Dibatalkan")
+private val STATUS_LIST = listOf("Diterima", "Produksi", "Selesai", "Diambil")
 
 private fun formatRupiah(amount: Double): String {
     val formatter = NumberFormat.getNumberInstance(Locale("id", "ID"))
@@ -50,12 +57,76 @@ private fun formatTanggal(raw: String?): String {
     return if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else datePart
 }
 
+private fun millisToIsoDate(millis: Long): String {
+    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    sdf.timeZone = TimeZone.getTimeZone("UTC")
+    return sdf.format(Date(millis))
+}
+
+private fun isoDateToMillis(iso: String): Long? {
+    if (iso.isBlank()) return null
+    return try {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("UTC")
+        sdf.parse(iso.take(10))?.time
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 private fun StatusBadgeColor(status: String) = when (status) {
-    "Menunggu" -> MaterialTheme.colorScheme.secondaryContainer
-    "Diproses" -> MaterialTheme.colorScheme.primaryContainer
+    "Diterima" -> MaterialTheme.colorScheme.secondaryContainer
+    "Produksi" -> MaterialTheme.colorScheme.primaryContainer
     "Selesai" -> MaterialTheme.colorScheme.tertiaryContainer
-    else -> MaterialTheme.colorScheme.errorContainer
+    "Diambil" -> MaterialTheme.colorScheme.surfaceVariant
+    else -> MaterialTheme.colorScheme.surfaceVariant
+}
+
+@Composable
+private fun DesainImagePreview(
+    path: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val file = remember(path) { LocalImageStorage.existingFile(path) }
+    var loadFailed by remember(path) { mutableStateOf(false) }
+
+    if (file == null || loadFailed) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(8.dp),
+            modifier = modifier
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Default.BrokenImage,
+                    contentDescription = "Gambar pengganti",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Gambar desain tidak ditemukan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    } else {
+        AsyncImage(
+            model = file,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            onError = { loadFailed = true },
+            modifier = modifier.clip(RoundedCornerShape(8.dp))
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +171,7 @@ fun PesananListScreen(
                 value = state.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Cari nama, no HP, atau ID pesanan...") },
+                placeholder = { Text("Cari nama pelanggan...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true
             )
@@ -139,6 +210,23 @@ fun PesananListScreen(
                 }
             }
 
+            state.successMessage?.let { msg ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             when {
                 state.isLoading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -153,7 +241,6 @@ fun PesananListScreen(
                 else -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.list, key = { it.idPesanan }) { item ->
-                            val canDelete = item.status == "Menunggu" || item.status == "Dibatalkan"
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -188,24 +275,28 @@ fun PesananListScreen(
                                         }
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = "${item.namaPelanggan} (${item.noHpPelanggan})",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        Text(
-                                            text = "${formatRupiah(item.totalHarga)} • ${item.jumlahItem} item • ${formatTanggal(item.tanggalPesan)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            text = item.namaPelanggan,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
+                                        Text(
+                                            text = formatRupiah(item.totalHarga),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Target: ${formatTanggal(item.tanggalTarget)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    if (canDelete) {
-                                        IconButton(onClick = { pesananToDelete = item }) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Hapus",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
+                                    IconButton(onClick = { pesananToDelete = item }) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Hapus",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -221,24 +312,21 @@ fun PesananListScreen(
             onDismissRequest = { pesananToDelete = null },
             title = { Text("Hapus Pesanan") },
             text = {
-                Text(
-                    if (item.status == "Menunggu") {
-                        "Yakin ingin menghapus Order #${item.idPesanan}? Stok bahan baku akan dikembalikan otomatis."
-                    } else {
-                        "Yakin ingin menghapus Order #${item.idPesanan}?"
-                    }
-                )
+                Text("Yakin ingin menghapus Order #${item.idPesanan} beserta seluruh baris produknya?")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deletePesanan(item.idPesanan)
+                        viewModel.deletePesanan(item.idPesanan) { paths ->
+                            paths.forEach { LocalImageStorage.deleteIfExists(it) }
+                        }
                         pesananToDelete = null
                     }
                 ) {
                     Text("Hapus", color = MaterialTheme.colorScheme.error)
                 }
-            },
+            }
+            ,
             dismissButton = {
                 TextButton(onClick = { pesananToDelete = null }) {
                     Text("Batal")
@@ -257,29 +345,30 @@ fun PesananFormScreen(
     val context = LocalContext.current
     val state = viewModel.uiState
 
-    var selectedPelangganId by remember { mutableIntStateOf(0) }
-    var selectedPelangganName by remember { mutableStateOf("") }
+    var selectedPelanggan by remember { mutableStateOf<Pelanggan?>(null) }
     var expandedPelanggan by remember { mutableStateOf(false) }
+
+    var tanggalTarget by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     var selectedProduk by remember { mutableStateOf<Produk?>(null) }
     var expandedProduk by remember { mutableStateOf(false) }
     var jumlahText by remember { mutableStateOf("") }
+    var itemDesainPath by remember { mutableStateOf<String?>(null) }
 
     var catatan by remember { mutableStateOf("") }
-    var desainUri by remember { mutableStateOf<String?>(null) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: SecurityException) {
+            val savedPath = LocalImageStorage.copyToInternalStorage(context, uri)
+            if (savedPath != null) {
+                itemDesainPath?.let { LocalImageStorage.deleteIfExists(it) }
+                itemDesainPath = savedPath
+            } else {
+                Toast.makeText(context, "Gagal menyalin gambar desain", Toast.LENGTH_SHORT).show()
             }
-            desainUri = uri.toString()
         }
     }
 
@@ -328,7 +417,7 @@ fun PesananFormScreen(
                 onExpandedChange = { expandedPelanggan = !expandedPelanggan }
             ) {
                 OutlinedTextField(
-                    value = selectedPelangganName,
+                    value = selectedPelanggan?.nama ?: "",
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Pelanggan *") },
@@ -357,8 +446,8 @@ fun PesananFormScreen(
                         DropdownMenuItem(
                             text = { Text("${pel.nama} (${pel.noHp})") },
                             onClick = {
-                                selectedPelangganId = pel.idPelanggan
-                                selectedPelangganName = pel.nama
+                                selectedPelanggan = pel
+                                viewModel.clearPelangganError()
                                 expandedPelanggan = false
                             }
                         )
@@ -366,15 +455,71 @@ fun PesananFormScreen(
                 }
             }
 
+            // Info Pelanggan Terpilih (SRS 3.6.2)
+            selectedPelanggan?.let { pel ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(pel.nama, fontWeight = FontWeight.SemiBold)
+                        Text("No. HP: ${pel.noHp}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = "Alamat: ${pel.alamat?.takeIf { it.isNotBlank() } ?: "-"}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            // Tanggal Target Selesai (PSN-2 & PSN-6)
+            OutlinedTextField(
+                value = if (tanggalTarget.isBlank()) "" else formatTanggal(tanggalTarget),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Tanggal Target Selesai *") },
+                placeholder = { Text("Pilih tanggal target") },
+                trailingIcon = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(Icons.Default.DateRange, contentDescription = "Pilih tanggal")
+                    }
+                },
+                isError = state.tanggalTargetError != null,
+                supportingText = {
+                    Text(state.tanggalTargetError ?: "Tidak boleh sebelum hari ini")
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showDatePicker = true }
+            )
+
+            OutlinedTextField(
+                value = catatan,
+                onValueChange = { if (it.length <= 500) catatan = it },
+                label = { Text("Catatan Pesanan (Opsional)") },
+                placeholder = { Text("Contoh: Laminasi doff, potong die cut") },
+                isError = state.catatanError != null,
+                supportingText = {
+                    Text(state.catatanError ?: "${catatan.length}/500 karakter")
+                },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2
+            )
+
             HorizontalDivider()
 
             Text(
-                text = "Tambah Item Produk",
+                text = "Tambah Baris Produk",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
 
-            // Dropdown Produk Tersedia
+            // Dropdown Produk Tersedia (PSN-4)
             ExposedDropdownMenuBox(
                 expanded = expandedProduk,
                 onExpandedChange = { expandedProduk = !expandedProduk }
@@ -393,10 +538,8 @@ fun PesananFormScreen(
                         val helper = when {
                             state.itemProdukError != null -> state.itemProdukError
                             state.produkTersediaList.isEmpty() -> "Belum ada produk berstatus Tersedia"
-                            selectedProduk != null -> {
-                                val sisa = viewModel.remainingStockFor(selectedProduk!!.idBahanBaku)
-                                "${formatRupiah(selectedProduk!!.harga)} | Min: ${selectedProduk!!.minimalOrder} | Sisa stok: $sisa ${selectedProduk!!.satuanBahanBaku}"
-                            }
+                            selectedProduk != null ->
+                                "${formatRupiah(selectedProduk!!.harga)} | Minimal order: ${selectedProduk!!.minimalOrder}"
                             else -> null
                         }
                         helper?.let { Text(it) }
@@ -410,10 +553,9 @@ fun PesananFormScreen(
                     onDismissRequest = { expandedProduk = false }
                 ) {
                     state.produkTersediaList.forEach { prod ->
-                        val sisa = viewModel.remainingStockFor(prod.idBahanBaku)
                         DropdownMenuItem(
                             text = {
-                                Text("${prod.nama} - ${formatRupiah(prod.harga)} (Stok: $sisa)")
+                                Text("${prod.nama} - ${formatRupiah(prod.harga)} (Min: ${prod.minimalOrder})")
                             },
                             onClick = {
                                 selectedProduk = prod
@@ -426,40 +568,70 @@ fun PesananFormScreen(
                 }
             }
 
-            Row(
+            OutlinedTextField(
+                value = jumlahText,
+                onValueChange = { input ->
+                    jumlahText = input.filter { it.isDigit() }.take(6)
+                    viewModel.clearItemErrors()
+                },
+                label = { Text("Jumlah") },
+                isError = state.itemJumlahError != null,
+                supportingText = {
+                    state.itemJumlahError?.let { Text(it) }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
+                singleLine = true
+            )
+
+            // Gambar Desain per Baris Produk (PSN-3 & PSN-9)
+            OutlinedButton(
+                onClick = { imagePickerLauncher.launch("image/*") },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
-                    value = jumlahText,
-                    onValueChange = { input ->
-                        jumlahText = input.filter { it.isDigit() }.take(6)
-                        viewModel.clearItemErrors()
-                    },
-                    label = { Text("Jumlah") },
-                    isError = state.itemJumlahError != null,
-                    supportingText = {
-                        state.itemJumlahError?.let { Text(it) }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
+                Icon(Icons.Default.Image, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    if (itemDesainPath == null) "Lampirkan Gambar Desain Baris Ini (Opsional)"
+                    else "Ganti Gambar Desain Baris Ini"
                 )
-                Button(
-                    onClick = {
-                        val added = viewModel.addDraftItem(selectedProduk, jumlahText)
-                        if (added) {
-                            selectedProduk = null
-                            jumlahText = ""
-                        }
-                    },
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Tambah")
+            }
+
+            itemDesainPath?.let { path ->
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    DesainImagePreview(
+                        path = path,
+                        contentDescription = "Preview Desain Baris",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                    )
+                    TextButton(
+                        onClick = {
+                            LocalImageStorage.deleteIfExists(path)
+                            itemDesainPath = null
+                        },
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Text("Hapus")
+                    }
                 }
+            }
+
+            Button(
+                onClick = {
+                    val added = viewModel.addDraftItem(selectedProduk, jumlahText, itemDesainPath)
+                    if (added) {
+                        selectedProduk = null
+                        jumlahText = ""
+                        itemDesainPath = null
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Tambah Baris Produk")
             }
 
             state.itemsError?.let { err ->
@@ -470,7 +642,7 @@ fun PesananFormScreen(
                 )
             }
 
-            // Daftar Item Draft
+            // Daftar Baris Produk Draft
             if (state.draftItems.isNotEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -485,8 +657,16 @@ fun PesananFormScreen(
                         state.draftItems.forEach { item ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (!item.pathGambarDesain.isNullOrBlank()) {
+                                    DesainImagePreview(
+                                        path = item.pathGambarDesain,
+                                        contentDescription = "Desain ${item.namaProduk}",
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.namaProduk,
@@ -499,10 +679,15 @@ fun PesananFormScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { viewModel.removeDraftItem(item.idProduk) }) {
+                                IconButton(
+                                    onClick = {
+                                        LocalImageStorage.deleteIfExists(item.pathGambarDesain)
+                                        viewModel.removeDraftItem(item.localId)
+                                    }
+                                ) {
                                     Icon(
                                         Icons.Default.Delete,
-                                        contentDescription = "Hapus item",
+                                        contentDescription = "Hapus baris",
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -524,58 +709,16 @@ fun PesananFormScreen(
                 }
             }
 
-            HorizontalDivider()
-
-            // Pilih Gambar Desain Lokal (Opsional, Coil)
-            OutlinedButton(
-                onClick = { imagePickerLauncher.launch(arrayOf("image/*")) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Image, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (desainUri == null) "Lampirkan Gambar Desain (Opsional)" else "Ganti Gambar Desain")
-            }
-
-            desainUri?.let { uriStr ->
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AsyncImage(
-                        model = Uri.parse(uriStr),
-                        contentDescription = "Preview Desain",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-                    TextButton(
-                        onClick = { desainUri = null },
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    ) {
-                        Text("Hapus")
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = catatan,
-                onValueChange = { if (it.length <= 500) catatan = it },
-                label = { Text("Catatan Pesanan (Opsional)") },
-                placeholder = { Text("Contoh: Laminasi doff, potong die cut") },
-                isError = state.catatanError != null,
-                supportingText = {
-                    Text(state.catatanError ?: "${catatan.length}/500 karakter")
-                },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2
-            )
-
             Button(
                 onClick = {
                     viewModel.createPesanan(
-                        idPelanggan = selectedPelangganId,
+                        idPelanggan = selectedPelanggan?.idPelanggan ?: 0,
+                        tanggalTarget = tanggalTarget,
                         catatan = catatan,
-                        desainUri = desainUri,
-                        onSuccess = onNavigateBack
+                        onSuccess = {
+                            context.toast("Kategori berhasil disimpan")
+                            onNavigateBack()
+                        }
                     )
                 },
                 enabled = !state.isLoading,
@@ -583,6 +726,35 @@ fun PesananFormScreen(
             ) {
                 Text(if (state.isLoading) "Menyimpan..." else "Simpan Pesanan")
             }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = isoDateToMillis(tanggalTarget) ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            tanggalTarget = millisToIsoDate(millis)
+                            viewModel.clearTanggalTargetError()
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Pilih")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Batal")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
@@ -597,16 +769,22 @@ fun PesananDetailScreen(
     val state = viewModel.uiState
     val order = state.selectedPesanan
 
-    var selectedStatus by remember { mutableStateOf("Menunggu") }
-    var confirmCancelDialog by remember { mutableStateOf(false) }
+    var editTanggalTarget by remember { mutableStateOf("") }
+    var editStatus by remember { mutableStateOf("Diterima") }
+    var editCatatan by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
     var confirmDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(pesananId) {
         viewModel.loadDetail(pesananId)
     }
 
-    LaunchedEffect(order?.status) {
-        order?.let { selectedStatus = it.status }
+    LaunchedEffect(order?.idPesanan, order?.tanggalTarget, order?.status, order?.catatan) {
+        order?.let {
+            editTanggalTarget = it.tanggalTarget.take(10)
+            editStatus = it.status
+            editCatatan = it.catatan ?: ""
+        }
     }
 
     Scaffold(
@@ -672,8 +850,13 @@ fun PesananDetailScreen(
             }
 
             order?.let { item ->
-                val isFinalStatus = item.status == "Selesai" || item.status == "Dibatalkan"
-                val canDelete = item.status == "Menunggu" || item.status == "Dibatalkan"
+                val normalizedEditCatatan = editCatatan.trim().replace(Regex("\\s+"), " ")
+                val normalizedOriginalCatatan = (item.catatan ?: "").trim().replace(Regex("\\s+"), " ")
+
+                val hasChanges = editTanggalTarget != item.tanggalTarget.take(10) ||
+                        editStatus != item.status ||
+                        normalizedEditCatatan != normalizedOriginalCatatan
+
 
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -687,63 +870,52 @@ fun PesananDetailScreen(
                         )
                         Text("Pelanggan: ${item.namaPelanggan}")
                         Text("No. HP: ${item.noHpPelanggan}")
-                        Text("Tanggal: ${formatTanggal(item.tanggalPesan)}")
+                        Text("Alamat: ${item.alamatPelanggan?.takeIf { it.isNotBlank() } ?: "-"}")
+                        Text("Tanggal Pesan: ${formatTanggal(item.tanggalPesan)}")
+                        Text("Target Selesai: ${formatTanggal(item.tanggalTarget)}")
                         Text("Status Saat Ini: ${item.status}", fontWeight = FontWeight.Medium)
-                        if (!item.catatan.isNullOrBlank()) {
-                            Text("Catatan: ${item.catatan}")
-                        }
-                    }
-                }
-
-                if (!item.desainUri.isNullOrBlank()) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Referensi Desain",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            AsyncImage(
-                                model = Uri.parse(item.desainUri),
-                                contentDescription = "Gambar Desain Pesanan",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                            )
-                        }
+                        Text("Catatan: ${item.catatan?.takeIf { it.isNotBlank() } ?: "-"}")
                     }
                 }
 
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Item Produk",
+                            text = "Daftar Produk",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         item.details.forEach { d ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(d.namaProduk, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        text = "${d.jumlah} x ${formatRupiah(d.hargaSatuan)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(d.namaProduk, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            text = "${d.jumlah} x ${formatRupiah(d.hargaSatuan)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(formatRupiah(d.subtotal), fontWeight = FontWeight.Medium)
+                                }
+                                if (!d.pathGambarDesain.isNullOrBlank()) {
+                                    DesainImagePreview(
+                                        path = d.pathGambarDesain,
+                                        contentDescription = "Desain ${d.namaProduk}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(160.dp)
                                     )
                                 }
-                                Text(formatRupiah(d.subtotal), fontWeight = FontWeight.Medium)
                             }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -758,80 +930,121 @@ fun PesananDetailScreen(
                     }
                 }
 
-                if (!isFinalStatus) {
-                    val allowedNext = when (item.status) {
-                        "Menunggu" -> listOf("Diproses", "Selesai", "Dibatalkan")
-                        "Diproses" -> listOf("Selesai", "Dibatalkan")
-                        else -> emptyList()
-                    }
-                    Text(
-                        text = "Perbarui Status",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(allowedNext) { statusOpt ->
-                            FilterChip(
-                                selected = selectedStatus == statusOpt,
-                                onClick = { selectedStatus = statusOpt },
-                                label = { Text(statusOpt) }
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            if (selectedStatus == "Dibatalkan") {
-                                confirmCancelDialog = true
-                            } else {
-                                viewModel.updateStatus(item.idPesanan, selectedStatus)
-                            }
-                        },
-                        enabled = !state.isLoading && selectedStatus != item.status,
-                        modifier = Modifier.fillMaxWidth()
+                // Edit Pesanan: tanggal_target, status, catatan (PSN-12)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (state.isLoading) "Memproses..." else "Simpan Status")
+                        Text(
+                            text = "Perbarui Pesanan",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        OutlinedTextField(
+                            value = if (editTanggalTarget.isBlank()) "" else formatTanggal(editTanggalTarget),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Tanggal Target Selesai *") },
+                            trailingIcon = {
+                                IconButton(onClick = { showDatePicker = true }) {
+                                    Icon(Icons.Default.DateRange, contentDescription = "Pilih tanggal")
+                                }
+                            },
+                            isError = state.tanggalTargetError != null,
+                            supportingText = {
+                                state.tanggalTargetError?.let { Text(it) }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showDatePicker = true }
+                        )
+
+                        Text(
+                            text = "Status Pengerjaan",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(STATUS_LIST) { statusOpt ->
+                                FilterChip(
+                                    selected = editStatus == statusOpt,
+                                    onClick = { editStatus = statusOpt },
+                                    label = { Text(statusOpt) }
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = editCatatan,
+                            onValueChange = { if (it.length <= 500) editCatatan = it },
+                            label = { Text("Catatan Pesanan (Opsional)") },
+                            isError = state.catatanError != null,
+                            supportingText = {
+                                Text(state.catatanError ?: "${editCatatan.length}/500 karakter")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+
+                        Button(
+                            onClick = {
+                                viewModel.updatePesanan(
+                                    idPesanan = item.idPesanan,
+                                    tanggalTarget = editTanggalTarget,
+                                    status = editStatus,
+                                    catatan = editCatatan
+                                )
+                            },
+                            enabled = !state.isLoading && hasChanges,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (state.isLoading) "Menyimpan..." else "Simpan Perubahan")
+                        }
                     }
                 }
 
-                if (canDelete) {
-                    OutlinedButton(
-                        onClick = { confirmDeleteDialog = true },
-                        enabled = !state.isLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text("Hapus Pesanan")
-                    }
+                OutlinedButton(
+                    onClick = { confirmDeleteDialog = true },
+                    enabled = !state.isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Hapus Pesanan")
                 }
             }
         }
     }
 
-    if (confirmCancelDialog && order != null) {
-        AlertDialog(
-            onDismissRequest = { confirmCancelDialog = false },
-            title = { Text("Batalkan Pesanan") },
-            text = {
-                Text("Pesanan yang dibatalkan tidak bisa diubah kembali. Stok bahan baku akan dikembalikan otomatis.")
-            },
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = isoDateToMillis(editTanggalTarget) ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.updateStatus(order.idPesanan, "Dibatalkan")
-                        confirmCancelDialog = false
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            editTanggalTarget = millisToIsoDate(millis)
+                            viewModel.clearTanggalTargetError()
+                        }
+                        showDatePicker = false
                     }
                 ) {
-                    Text("Ya, Batalkan", color = MaterialTheme.colorScheme.error)
+                    Text("Pilih")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmCancelDialog = false }) {
-                    Text("Tutup")
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Batal")
                 }
             }
-        )
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     if (confirmDeleteDialog && order != null) {
@@ -839,19 +1052,17 @@ fun PesananDetailScreen(
             onDismissRequest = { confirmDeleteDialog = false },
             title = { Text("Hapus Pesanan") },
             text = {
-                Text(
-                    if (order.status == "Menunggu") {
-                        "Yakin ingin menghapus Order #${order.idPesanan}? Stok bahan baku akan dikembalikan otomatis."
-                    } else {
-                        "Yakin ingin menghapus Order #${order.idPesanan}?"
-                    }
-                )
+                Text("Yakin ingin menghapus Order #${order.idPesanan} beserta seluruh baris produknya?")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirmDeleteDialog = false
-                        viewModel.deletePesanan(order.idPesanan, onSuccess = onNavigateBack)
+                        val imagePaths = order.details.mapNotNull { it.pathGambarDesain }
+                        viewModel.deletePesanan(order.idPesanan) {
+                            imagePaths.forEach { LocalImageStorage.deleteIfExists(it) }
+                            onNavigateBack()
+                        }
                     }
                 ) {
                     Text("Hapus", color = MaterialTheme.colorScheme.error)
