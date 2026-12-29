@@ -2,10 +2,16 @@ package com.example.printmate.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 class SessionManager(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("printmate_session", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences("printmate_session", Context.MODE_PRIVATE)
+
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
 
     companion object {
         private const val KEY_ACCESS_TOKEN = "access_token"
@@ -35,5 +41,13 @@ class SessionManager(context: Context) {
 
     fun clearSession() {
         prefs.edit().clear().apply()
+    }
+
+    fun expireSession() {
+        val hadSession = !getAccessToken().isNullOrEmpty() || !getRefreshToken().isNullOrEmpty()
+        clearSession()
+        if (hadSession) {
+            _sessionExpired.tryEmit(Unit)
+        }
     }
 }
