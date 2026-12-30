@@ -226,10 +226,12 @@ class PesananViewModel(
         val today = todayIsoDate()
 
         val pelangganErr = if (idPelanggan <= 0) "Pelanggan wajib dipilih" else null
+        val tanggalLama = uiState.selectedPesanan?.tanggalTarget?.take(10)
         val tanggalErr = when {
             cleanedTanggal.isEmpty() -> "Tanggal target selesai wajib diisi"
             !isoDateRegex.matches(cleanedTanggal) -> "Format tanggal tidak valid"
-            cleanedTanggal < today -> "Tanggal target tidak boleh sebelum hari ini"
+            cleanedTanggal != tanggalLama && cleanedTanggal < todayIsoDate() ->
+                "Tanggal target tidak boleh sebelum hari ini"
             else -> null
         }
         val itemsErr = if (uiState.draftItems.isEmpty()) "Minimal tambahkan 1 baris produk" else null
