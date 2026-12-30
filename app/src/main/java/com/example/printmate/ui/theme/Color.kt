@@ -2,13 +2,9 @@ package com.example.printmate.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Indigo = Color(0xFF3D47B5)
-val IndigoDark = Color(0xFF252C7A)
-val IndigoSoft = Color(0xFFE0E2FF)
-val Coral = Color(0xFFB4432F)
-val CoralSoft = Color(0xFFFFDBD3)
-val Teal = Color(0xFF00696A)
-val TealSoft = Color(0xFFB8EDEC)
-val Paper = Color(0xFFF8F7FC)
-val Ink = Color(0xFF1B1B22)
-val InkSoft = Color(0xFF55566A)
+val Ink = Color(0xFF101B3B)
+val Paper = Color(0xFFF3F5F8)
+val Cyan = Color(0xFF00A6E0)
+val Magenta = Color(0xFFD6006F)
+val Yellow = Color(0xFFFFD600)
+val Green = Color(0xFF16A36A)

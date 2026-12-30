@@ -7,18 +7,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.printmate.ui.theme.Cyan
+import com.example.printmate.ui.theme.Ink
+import com.example.printmate.ui.theme.Magenta
 import com.example.printmate.viewmodel.AuthViewModel
 
 @Composable
@@ -43,24 +44,21 @@ fun LoginScreen(
                 .imePadding()
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.Start
         ) {
-            Surface(color = colors.primary, shape = MaterialTheme.shapes.extraLarge) {
-                Icon(
-                    Icons.Default.Print,
-                    contentDescription = null,
-                    modifier = Modifier.padding(20.dp).size(44.dp)
-                )
-            }
+            InkBar()
             Spacer(Modifier.height(16.dp))
-            Text(
-                "PrintMate",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary
-            )
-            Text("Masuk sebagai Pengelola", color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(32.dp))
+            // Judul dengan efek cetak meleset (cyan dan magenta bergeser)
+            Box {
+                val title = "Print\nMate"
+                val style = MaterialTheme.typography.displayLarge
+                Text(title, style = style, color = Cyan, modifier = Modifier.offset((-3).dp, (-2).dp))
+                Text(title, style = style, color = Magenta, modifier = Modifier.offset(3.dp, 2.dp))
+                Text(title, style = style, color = Ink)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Masuk dulu, pesanan sudah menunggu.", color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
 
             state.errorMessage?.let { error ->
                 Card(
@@ -107,11 +105,12 @@ fun LoginScreen(
             Button(
                 onClick = { viewModel.login(email, password, onSuccess = onLoginSuccess) },
                 enabled = !state.isLoading,
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Text(if (state.isLoading) "Memproses..." else "Masuk")
             }
-            TextButton(onClick = onNavigateToRegister, enabled = !state.isLoading) {
+            TextButton(modifier = Modifier.align(Alignment.CenterHorizontally), onClick = onNavigateToRegister, enabled = !state.isLoading) {
                 Text("Belum punya akun? Daftar di sini")
             }
         }

@@ -1,26 +1,23 @@
 package com.example.printmate.screen
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.printmate.ui.theme.Cyan
+import com.example.printmate.ui.theme.Ink
+import com.example.printmate.ui.theme.Magenta
+import com.example.printmate.ui.theme.Poster
+import com.example.printmate.ui.theme.Yellow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     userName: String,
@@ -34,80 +31,35 @@ fun HomeScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("PrintMate", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { showLogoutDialog = true }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Logout",
-                            tint = colors.error
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                color = colors.primary,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(
-                        "Halo, $userName",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Kelola data dan pesanan percetakan merchandise",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .systemBarsPadding()
+    ) {
+        Column(Modifier.padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InkBar()
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { showLogoutDialog = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout")
                 }
             }
+            Text("Halo, $userName", style = MaterialTheme.typography.displaySmall)
+            Text("Mau cetak apa hari ini?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
-            MenuCard(
-                "Pesanan", "Catat pesanan, status produksi, dan desain",
-                Icons.AutoMirrored.Filled.ReceiptLong,
-                colors.secondaryContainer, colors.onSecondaryContainer, onNavigateToOrders
-            )
-            Text(
-                "Data Master",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            MenuCard(
-                "Kategori", "Jenis produk: stiker, pin, gantungan, art print",
-                Icons.Default.Category,
-                colors.primaryContainer, colors.onPrimaryContainer, onNavigateToCategories
-            )
-            MenuCard(
-                "Bahan Baku", "Persediaan material dan stok",
-                Icons.Default.Inventory2,
-                colors.tertiaryContainer, colors.onTertiaryContainer, onNavigateToRawMaterials
-            )
-            MenuCard(
-                "Produk", "Daftar merchandise, harga, dan minimal order",
-                Icons.Default.ShoppingBag,
-                colors.primaryContainer, colors.onPrimaryContainer, onNavigateToProducts
-            )
-            MenuCard(
-                "Pelanggan", "Nama, nomor HP, dan alamat pemesan",
-                Icons.Default.People,
-                colors.tertiaryContainer, colors.onTertiaryContainer, onNavigateToCustomers
-            )
+        Band("Pesanan", "Catat order dan pantau produksi", Yellow, Ink,
+            Modifier.fillMaxWidth().weight(2.2f), onNavigateToOrders, big = true)
+        Band("Produk", "Harga dan minimal order", Magenta, Color.White,
+            Modifier.fillMaxWidth().weight(1.3f), onNavigateToProducts)
+        Band("Pelanggan", "Data pemesan", Cyan, Ink,
+            Modifier.fillMaxWidth().weight(1.3f), onNavigateToCustomers)
+        Row(Modifier.fillMaxWidth().weight(1.3f)) {
+            Band("Kategori", "Jenis produk", Color.White, Ink,
+                Modifier.weight(1f).fillMaxHeight(), onNavigateToCategories)
+            Band("Bahan Baku", "Stok material", Ink, Color.White,
+                Modifier.weight(1f).fillMaxHeight(), onNavigateToRawMaterials)
         }
     }
 
@@ -129,47 +81,34 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MenuCard(
+private fun Band(
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    iconBackground: Color,
-    iconTint: Color,
-    onClick: () -> Unit
+    color: Color,
+    ink: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    big: Boolean = false
 ) {
-    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Surface(color = iconBackground, shape = MaterialTheme.shapes.small) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .background(color)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+    ) {
+        if (big) {
+            RegistrationMark(Modifier.align(Alignment.TopEnd).padding(top = 8.dp).size(64.dp), ink)
+        }
+        Column(Modifier.align(Alignment.BottomStart)) {
+            Text(
+                title,
+                color = ink,
+                fontFamily = Poster,
+                fontSize = if (big) 64.sp else 30.sp,
+                lineHeight = if (big) 72.sp else 36.sp
             )
+            Text(subtitle, color = ink, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
