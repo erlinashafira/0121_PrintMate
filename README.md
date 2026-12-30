@@ -10,9 +10,8 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 - Kategori: Selesai (untukk Model, API Service, Repository, ViewModel, dan Screen)
 - Bahan Baku: Selesai
 - Produk: Selesaii
-- Pelanggan: dalam proses penyesuaian dengan SRS
-- Pesanan: dalam proses penyesuaian dengan SRS
-
+- Pelanggan:Selesai
+- Pesanan: Selesai
 ## Progress Mingguan
 
 #### Minggu 1
@@ -42,7 +41,10 @@ PrintMate membantu vendor percetakan merchandise (misalnya stiker, pin, gantunga
 - Mengimplementasikan modul Produk
 - Menghubungkan navigasi modul Autentikasi, Kategori, Bahan Baku, dan Produk pada `Screen` dan `PrintMateNavGraph`
 
-#### Minggu 6 (23 Desember 2026)
+#### Minggu 6 (23-29 Desember 2026)
 - Mengimplementasikan modul CRUD Pelanggan
 - Mengimplementasikan modul Pesanan dan detail pesanan
 - Mengintegrasikan API dan navigasi modul Pelanggan serta Pesanan
+- Penyesuaian validasi produk, pelanggan, dan relasi penghapusan pada backend
+- Penambahan endpoint pembaruan pesanan
+- Uji coba alur aplikasi di emulator/perangkat dan perapian riwayat commit
